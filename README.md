@@ -17,6 +17,20 @@ The installed Android app works offline. For iPhone, use the Expo Go instruction
 
 The first launch includes *The Secret Garden* with a sample chapter summary and note. You can add, edit, and remove notes and give individual chapters or pages their own titles.
 
+### Write one summary for several pages
+
+In page mode, choose **Combine pages** under the summary and enter the first and last pages. For example, combining pages 10–14 gives all five pages the same editable summary. Existing summaries are brought into the shared text in page order. Each page keeps its own title and notes.
+
+Choose **Separate pages** to return to the original individual summaries. You can still read the shared text under **Saved range summaries** on any page that belonged to the range.
+
+New summaries show their added date in small text below the editor. Editing the text records the edited date. Version 1.0.0 did not record dates, so older summaries start showing an edited date the next time you change their text.
+
+### Track characters across the book
+
+Open a book and tap **Characters**. The **Standard** template includes role in the story, motivations, personality and traits, relationships, background, and character arc. Character profiles belong to the whole book, so you can revisit them from any chapter or page.
+
+Open **Character templates** in **App defaults** to create or edit a template for the library. Open the same option in **Book settings** to create a book-only template or customize an inherited one. Each scope can also set the default template for new characters. You can change an existing character’s template and still read answers from fields outside its current template.
+
 ## How settings work
 
 Open **App defaults** from the library to set the reading mode, chapter count, and page count for your collection. Open **Book settings** to override any of those three fields independently.
@@ -28,6 +42,8 @@ Open **App defaults** from the library to set the reading mode, chapter count, a
 | A textbook uses pages and sets its page count to 480. | Its pages run from 1 to 480, independently of other books. |
 
 To restore inheritance, choose **App default** for the reading mode or clear the relevant count field and save. Chapter 5 and page 5 each keep their own writing. If you reduce the count, writing beyond the new limit becomes accessible again when you increase it.
+
+Backgrounds follow the same hierarchy. Pick a background in **App defaults**, or choose one in **Book settings** for a particular notebook. Set that book’s background back to **App default** to follow the library again.
 
 ## Storage
 
@@ -48,6 +64,6 @@ Install [Expo Go](https://expo.dev/go) on the phone and connect it to the same W
 
 ## Test and build
 
-Run `npm test` for tests of settings inheritance, chapter and page isolation, note editing, and writing preservation across count changes and reloads.
+Run `npm test` for tests of settings inheritance, page ranges, summary dates, character templates, and preservation of writing across edits and reloads.
 
 The [Android build workflow](https://github.com/Raaandam/booklog/actions/workflows/android.yml) installs the locked dependencies, runs the tests, generates the native project with Expo, and compiles an unsigned release APK with Gradle. It checks the package name, launch activity, bundled JavaScript, and ARM64 libraries. The distributed APK is signed separately and accompanied by its SHA-256 checksum on the release page.

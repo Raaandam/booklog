@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -11,6 +11,7 @@ import {
   ScrollView,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -18,6 +19,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import {
   STORAGE_KEY,
+  addPageRange,
   createBook,
   createInitialState,
   currentSection,
@@ -27,18 +29,25 @@ import {
   parseCount,
   parseStoredState,
   readSection,
+  removePageRange,
   resolveSettings,
   saveNote,
   updateAppSettings,
   updateBookSettings,
   updateSection,
 } from "./model";
-import { colors, styles } from "./styles";
+import { findBackground, getBackground } from "./appearance";
+import AppearancePicker from "./AppearancePicker";
+import { colors, frameMaxWidth, styles } from "./styles";
+import SummaryCard from "./SummaryCard";
+import { Characters, CharacterTemplates } from "./Characters";
 
 const labels = {
   chapter: { single: "Chapter", plural: "chapters" },
   page: { single: "Page", plural: "pages" },
 };
+
+const BackgroundContext = createContext(getBackground());
 
 const symbols = {
   back: "‹",
@@ -128,26 +137,46 @@ function IconButton({ name, label, onPress, light = false, disabled = false }) {
   );
 }
 
-function Cover({ book, compact = false }) {
+function Cover({ background, compact = false }) {
   return (
-    <View accessible={false} style={[styles.cover, compact && styles.compactCover]}>
-      <View style={styles.coverSpine} />
+    <View
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.cover, compact && styles.compactCover, { backgroundColor: background.cover, borderColor: background.coverBorder }]}
+    >
+      <View style={[styles.coverSpine, { backgroundColor: background.coverSpine }]} />
       <View style={[styles.coverFrame, compact && styles.compactCoverFrame]}>
         <View style={[styles.coverSprig, compact && styles.compactSprig]}>
           <View style={styles.sprigStem} />
           <View style={[styles.sprigLeaf, styles.sprigLeft]} />
           <View style={[styles.sprigLeaf, styles.sprigRight]} />
         </View>
-        <Text allowFontScaling={false} numberOfLines={4} style={[styles.coverTitle, compact && styles.compactCoverTitle]}>
-          {book.title}
-        </Text>
         <View style={styles.coverRule} />
       </View>
     </View>
   );
 }
 
-function TopBar({ book, onLibrary, onSettings }) {
+function useStackedBookTitle() {
+  const { width, fontScale } = useWindowDimensions();
+  return Math.min(width, frameMaxWidth) < 440 * fontScale;
+}
+
+function BookTitle({ title, heading = false }) {
+  return (
+    <Text
+      accessibilityRole={heading ? "header" : undefined}
+      android_hyphenationFrequency="normal"
+      lineBreakStrategyIOS="standard"
+      style={heading ? styles.heroTitle : styles.libraryTitle}
+    >
+      {title}
+    </Text>
+  );
+}
+
+function TopBar({ book, onLibrary, onSettings, onCharacters }) {
   return (
     <View style={[styles.topBar, styles.frame]}>
       {book ? (
@@ -157,6 +186,9 @@ function TopBar({ book, onLibrary, onSettings }) {
           <View style={styles.brandMark}><Icon name="book" color={colors.gold} /></View>
           <Text style={styles.brandName}>Booklog</Text>
         </View>
+      )}
+      {book && onCharacters && (
+        <Button label="Characters" variant="light" onPress={onCharacters} />
       )}
       <IconButton
         name="settings"
@@ -169,9 +201,11 @@ function TopBar({ book, onLibrary, onSettings }) {
 }
 
 function Library({ books, defaults, saveStatus, onNew, onOpen }) {
+  const background = useContext(BackgroundContext);
+  const stackedTitle = useStackedBookTitle();
   return (
     <>
-      <View style={styles.hero}>
+      <View style={[styles.hero, { backgroundColor: background.hero, borderBottomColor: background.trim }]}>
         <View style={[styles.frame, styles.libraryHero]}>
           <Text accessibilityRole="header" style={styles.heroTitle}>Your library</Text>
           <Text style={styles.heroSubtitle}>Summaries and notes from your reading.</Text>
@@ -187,23 +221,26 @@ function Library({ books, defaults, saveStatus, onNew, onOpen }) {
         </View>
         {books.map((book) => {
           const { mode, count, index } = currentSection(book, defaults);
+          const bookBackground = getBackground(resolveSettings(defaults, book.settings).background);
           return (
             <Pressable
               key={book.id}
               accessibilityRole="button"
               accessibilityLabel={"Open " + book.title}
               onPress={() => onOpen(book.id)}
-              style={({ pressed }) => [styles.libraryCard, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.libraryCard, stackedTitle && styles.libraryCardStacked, pressed && styles.pressed]}
             >
-              <Cover book={book} compact />
-              <View style={styles.libraryInfo}>
-                <Text style={styles.libraryTitle}>{book.title}</Text>
+              <Cover background={bookBackground} compact />
+              <View style={[styles.libraryInfo, stackedTitle && styles.stackedBookInfo]}>
+                <BookTitle title={book.title} />
                 {book.author ? <Text style={styles.mutedText}>{book.author}</Text> : null}
                 <Text style={styles.libraryPosition}>
                   {labels[mode].single} {index} of {count}
                 </Text>
               </View>
-              <Icon name="next" color={colors.muted} />
+              <View style={[styles.libraryCardAction, stackedTitle && styles.libraryCardActionStacked]}>
+                <Icon name="next" color={colors.muted} />
+              </View>
             </Pressable>
           );
         })}
@@ -212,22 +249,19 @@ function Library({ books, defaults, saveStatus, onNew, onOpen }) {
   );
 }
 
-function Workspace({ book, defaults, saveStatus, onNavigate, onSummary, onSheet, onDelete }) {
+function Workspace({ book, defaults, saveStatus, onNavigate, onSummary, onSheet, onDelete, onCreateRange, onRemoveRange }) {
+  const background = useContext(BackgroundContext);
+  const stackedTitle = useStackedBookTitle();
   const { mode, count, index, section } = currentSection(book, defaults);
   const label = labels[mode].single;
-  const savedText = {
-    saved: "Saved on device",
-    saving: "Saving…",
-    unavailable: "Autosave unavailable",
-  }[saveStatus];
 
   return (
     <>
-      <View style={styles.hero}>
-        <View style={[styles.frame, styles.bookHero]}>
-          <Cover book={book} />
-          <View style={styles.heroInfo}>
-            <Text accessibilityRole="header" style={styles.heroTitle}>{book.title}</Text>
+      <View style={[styles.hero, { backgroundColor: background.hero, borderBottomColor: background.trim }]}>
+        <View style={[styles.frame, styles.bookHero, stackedTitle && styles.bookHeroStacked]}>
+          <Cover background={background} compact={stackedTitle} />
+          <View style={[styles.heroInfo, stackedTitle && styles.stackedBookInfo]}>
+            <BookTitle title={book.title} heading />
             {book.author ? <Text style={styles.heroSubtitle}>{book.author}</Text> : null}
             <View style={styles.modeBadge}>
               <Text style={styles.modeBadgeText}>
@@ -275,31 +309,13 @@ function Workspace({ book, defaults, saveStatus, onNavigate, onSummary, onSheet,
           </View>
         )}
 
-        <View style={styles.card}>
-          <View style={styles.summaryHeader}>
-            <Text accessibilityRole="header" style={styles.sectionHeading}>Summary</Text>
-            <View style={styles.saveBadge}>
-              <View style={[styles.saveDot, saveStatus === "unavailable" && styles.errorDot]} />
-              <Text style={styles.saveLabel} accessibilityLiveRegion={saveStatus === "unavailable" ? "polite" : "none"}>
-                {savedText}
-              </Text>
-            </View>
-          </View>
-          <TextInput
-            key={book.id + "-" + mode + "-" + index}
-            testID="summary-input"
-            accessibilityLabel={label + " " + index + " summary"}
-            placeholder={"Summarize this " + label.toLowerCase() + " in your own words…"}
-            placeholderTextColor={colors.muted}
-            selectionColor={colors.selection}
-            style={styles.summaryInput}
-            value={section.summary}
-            onChangeText={onSummary}
-            multiline
-            scrollEnabled={false}
-            textAlignVertical="top"
-          />
-        </View>
+        <SummaryCard
+          key={book.id + "-" + mode + "-" + index}
+          book={book} mode={mode} count={count} index={index} section={section}
+          saveStatus={saveStatus} onSummary={onSummary}
+          onCreateRange={onCreateRange} onRemoveRange={onRemoveRange}
+          Button={Button} Sheet={Sheet} Field={Field}
+        />
 
         <View style={styles.notesArea}>
           <View style={styles.sectionRow}>
@@ -486,11 +502,13 @@ function ModeOptions({ mode, onChange, includeDefault }) {
   );
 }
 
-function SettingsForm({ defaults, book, onSave, onAppDefaults }) {
+function SettingsForm({ defaults, book, onSave, onAppDefaults, onTemplates }) {
   const settings = book ? book.settings : defaults;
+  const appBackground = getBackground(defaults.background);
   const [mode, setMode] = useState(settings.mode ?? "");
   const [chapterCount, setChapterCount] = useState(String(settings.chapterCount ?? ""));
   const [pageCount, setPageCount] = useState(String(settings.pageCount ?? ""));
+  const [background, setBackground] = useState(book ? (findBackground(settings.background)?.id ?? "") : appBackground.id);
   const [title, setTitle] = useState(book?.title ?? "");
   const [author, setAuthor] = useState(book?.author ?? "");
   const [error, setError] = useState("");
@@ -514,6 +532,7 @@ function SettingsForm({ defaults, book, onSave, onAppDefaults }) {
     if (mode) nextSettings.mode = mode;
     if (chapters !== undefined) nextSettings.chapterCount = chapters;
     if (pages !== undefined) nextSettings.pageCount = pages;
+    if (background) nextSettings.background = background;
     onSave(nextSettings, { title: title.trim(), author: author.trim() });
   }
 
@@ -530,6 +549,7 @@ function SettingsForm({ defaults, book, onSave, onAppDefaults }) {
           <Field label="Author (optional)" value={author} onChangeText={setAuthor} />
         </>
       )}
+      <AppearancePicker value={background} onChange={setBackground} inherited={book ? appBackground : undefined} />
       <ModeOptions mode={mode} onChange={setMode} includeDefault={Boolean(book)} />
       {book && !mode && <Text style={styles.fieldHint}>Using the app default of {inheritedMode}.</Text>}
       <Field
@@ -550,22 +570,25 @@ function SettingsForm({ defaults, book, onSave, onAppDefaults }) {
       />
       <FormError error={error} />
       <Button label="Save settings" variant="primary" onPress={submit} />
+      <Button label="Character templates" variant="outline" onPress={onTemplates} />
       {book && <Button label="Open app defaults" variant="plain" onPress={onAppDefaults} />}
     </>
   );
 }
 
-function Sheet({ title, onClose, children }) {
+function Sheet({ title, onClose, background, scrollRef, children }) {
+  const currentBackground = useContext(BackgroundContext);
+  const palette = background ?? currentBackground;
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.sheetBackdrop}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close dialog" style={styles.dismissArea} onPress={onClose} />
-        <SafeAreaView edges={["bottom"]} style={styles.sheet}>
-          <View style={styles.sheetHeader}>
+        <SafeAreaView edges={["bottom"]} style={[styles.sheet, { backgroundColor: palette.paper }]}>
+          <View style={[styles.sheetHeader, { borderBottomColor: palette.line }]}>
             <Text accessibilityRole="header" style={styles.sheetTitle}>{title}</Text>
             <IconButton name="close" label="Close" onPress={onClose} />
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
+          <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
             {children}
           </ScrollView>
         </SafeAreaView>
@@ -574,10 +597,27 @@ function Sheet({ title, onClose, children }) {
   );
 }
 
+function NotebookScreen({ background, children }) {
+  return (
+    <BackgroundContext.Provider value={background}>
+      <SafeAreaView style={[styles.screen, { backgroundColor: background.hero }]} edges={["top"]}>
+        {children}
+      </SafeAreaView>
+    </BackgroundContext.Provider>
+  );
+}
+
 function Notebook() {
   const [state, setState] = useState(null);
+  const [bookView, setBookView] = useState("notebook");
+  const [templateScope, setTemplateScope] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [saveStatus, setSaveStatus] = useState("saved");
+  const readingScroll = useRef(null);
+  const sheetScroll = useRef(null);
+  useEffect(() => {
+    sheetScroll.current?.scrollTo({ y: 0, animated: false });
+  }, [templateScope, sheet?.kind]);
   const currentState = useRef(null);
   const pendingWrite = useRef(null);
   const writing = useRef(false);
@@ -631,13 +671,13 @@ function Notebook() {
 
   const activeBookId = state?.activeBookId;
   useEffect(() => {
-    if (!activeBookId || sheet) return undefined;
+    if (!activeBookId || sheet || bookView === "characters") return undefined;
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       commit((previous) => openBook(previous, null));
       return true;
     });
     return () => back.remove();
-  }, [activeBookId, sheet]);
+  }, [activeBookId, sheet, bookView]);
 
   if (!state) {
     return (
@@ -650,12 +690,20 @@ function Notebook() {
 
   const book = state.books.find((entry) => entry.id === activeBookId);
   const selected = book ? currentSection(book, state.defaults) : null;
-  const close = () => setSheet(null);
+  const appBackground = getBackground(state.defaults.background);
+  const background = book ? getBackground(resolveSettings(state.defaults, book.settings).background) : appBackground;
+  const close = () => {
+    if (templateScope) setTemplateScope(null);
+    else setSheet(null);
+  };
   const show = (kind, note) => {
     Keyboard.dismiss();
     setSheet({ kind, note });
   };
-  const selectBook = (id) => commit((previous) => openBook(previous, id));
+  const selectBook = (id) => {
+    setBookView("notebook");
+    commit((previous) => openBook(previous, id));
+  };
   const navigate = (index) => commit((previous) => navigateTo(previous, book.id, selected.mode, index));
   const changeSection = (changes) => commit((previous) =>
     updateSection(previous, book.id, selected.mode, selected.index, changes));
@@ -679,25 +727,41 @@ function Notebook() {
     jump: "Go to " + (selected ? labels[selected.mode].single.toLowerCase() : "section"),
     bookSettings: "Book settings",
     appSettings: "App defaults",
+    bookTemplates: "Book character templates",
   };
+  const templateTitles = { app: "App character templates", book: "Book character templates" };
 
   return (
-    <SafeAreaView style={styles.screen} edges={["top"]}>
+    <NotebookScreen background={background}>
       <StatusBar style="light" />
       <TopBar
         book={book}
         onLibrary={() => selectBook(null)}
+        onCharacters={bookView === "notebook" ? () => {
+          Keyboard.dismiss();
+          setBookView("characters");
+        } : undefined}
         onSettings={() => show(book ? "bookSettings" : "appSettings")}
       />
-      <SafeAreaView edges={["bottom"]} style={styles.paper}>
-        <ScrollView key={book?.id ?? "library"} keyboardShouldPersistTaps="handled">
-          {book ? (
+      <SafeAreaView edges={["bottom"]} style={[styles.paper, { backgroundColor: background.paper }]}>
+        <ScrollView ref={readingScroll} key={(book?.id ?? "library") + bookView} keyboardShouldPersistTaps="handled">
+          {book && bookView === "characters" ? (
+            <Characters
+              state={state} book={book} commit={commit} saveStatus={saveStatus}
+              Button={Button} Field={Field} Sheet={Sheet}
+              onResetScroll={() => readingScroll.current?.scrollTo({ y: 0, animated: false })}
+              onReturn={() => setBookView("notebook")}
+              onTemplates={() => show("bookTemplates")}
+            />
+          ) : book ? (
             <Workspace
               book={book}
               defaults={state.defaults}
               saveStatus={saveStatus}
               onNavigate={navigate}
               onSummary={(summary) => changeSection({ summary })}
+              onCreateRange={(start, end) => commit((previous) => addPageRange(previous, book.id, start, end))}
+              onRemoveRange={(start, end) => commit((previous) => removePageRange(previous, book.id, start, end))}
               onSheet={show}
               onDelete={confirmDelete}
             />
@@ -713,7 +777,20 @@ function Notebook() {
         </ScrollView>
       </SafeAreaView>
       {sheet && (
-        <Sheet key={sheet.kind} title={titles[sheet.kind]} onClose={close}>
+        <Sheet
+          key={sheet.kind}
+          scrollRef={sheetScroll}
+          title={templateTitles[templateScope] ?? titles[sheet.kind]}
+          onClose={close}
+          background={sheet.kind === "appSettings" ? appBackground : undefined}
+        >
+          {(templateScope || sheet.kind === "bookTemplates") && (
+            <CharacterTemplates
+              state={state} book={templateScope === "app" ? undefined : book}
+              commit={commit} Button={Button} Field={Field}
+              onResetScroll={() => sheetScroll.current?.scrollTo({ y: 0, animated: false })}
+            />
+          )}
           {sheet.kind === "add" && (
             <BookForm onSave={(details) => {
               commit((previous) => createBook(previous, details));
@@ -739,21 +816,27 @@ function Notebook() {
             }} />
           )}
           {(sheet.kind === "bookSettings" || sheet.kind === "appSettings") && (
-            <SettingsForm
-              defaults={state.defaults}
-              book={sheet.kind === "bookSettings" ? book : undefined}
-              onAppDefaults={() => show("appSettings")}
-              onSave={(settings, details) => {
-                commit((previous) => sheet.kind === "bookSettings"
-                  ? updateBookSettings(previous, book.id, settings, details)
-                  : updateAppSettings(previous, settings));
-                close();
-              }}
-            />
+            <View style={templateScope ? { display: "none" } : { gap: 16 }}>
+              <SettingsForm
+                defaults={state.defaults}
+                book={sheet.kind === "bookSettings" ? book : undefined}
+                onAppDefaults={() => show("appSettings")}
+                onTemplates={() => {
+                  Keyboard.dismiss();
+                  setTemplateScope(sheet.kind === "bookSettings" ? "book" : "app");
+                }}
+                onSave={(settings, details) => {
+                  commit((previous) => sheet.kind === "bookSettings"
+                    ? updateBookSettings(previous, book.id, settings, details)
+                    : updateAppSettings(previous, settings));
+                  close();
+                }}
+              />
+            </View>
           )}
         </Sheet>
       )}
-    </SafeAreaView>
+    </NotebookScreen>
   );
 }
 

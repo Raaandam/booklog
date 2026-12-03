@@ -1,7 +1,12 @@
+const { findPageRange, makePageRange, validatePageRange, withSummaryText } = require("./summary");
+
+const { findBackground, getBackground } = require("./appearance");
+
 const DEFAULT_SETTINGS = Object.freeze({
   mode: "chapter",
   chapterCount: 12,
   pageCount: 240,
+  background: getBackground().id,
 });
 
 const EMPTY_SECTION = Object.freeze({
@@ -69,15 +74,19 @@ function resolveSettings(defaults, overrides = {}) {
   const mode = overrides.mode ?? defaults.mode ?? DEFAULT_SETTINGS.mode;
   const chapterCount = overrides.chapterCount ?? defaults.chapterCount ?? DEFAULT_SETTINGS.chapterCount;
   const pageCount = overrides.pageCount ?? defaults.pageCount ?? DEFAULT_SETTINGS.pageCount;
+  const bookBackground = findBackground(overrides.background);
+  const background = bookBackground ?? getBackground(defaults.background);
   return {
     mode,
     chapterCount,
     pageCount,
+    background: background.id,
     count: mode === "chapter" ? chapterCount : pageCount,
     sources: {
       mode: overrides.mode == null ? "app" : "book",
       chapterCount: overrides.chapterCount == null ? "app" : "book",
       pageCount: overrides.pageCount == null ? "app" : "book",
+      background: bookBackground ? "book" : "app",
     },
   };
 }
@@ -89,7 +98,14 @@ function currentSection(book, defaults) {
 }
 
 function readSection(book, mode, index) {
-  return book.sections[mode][index] ?? EMPTY_SECTION;
+  const section = book.sections[mode][index] ?? EMPTY_SECTION;
+  const range = mode === "page" ? findPageRange(book, index) : undefined;
+  return range ? {
+    ...section,
+    summary: range.summary,
+    summaryAddedAt: range.summaryAddedAt,
+    summaryEditedAt: range.summaryEditedAt,
+  } : section;
 }
 
 function updateBook(state, bookId, transform) {
@@ -126,17 +142,62 @@ function navigateTo(state, bookId, mode, index) {
   });
 }
 
-function updateSection(state, bookId, mode, index, changes) {
-  return updateBook(state, bookId, (book) => ({
-    ...book,
-    sections: {
-      ...book.sections,
-      [mode]: {
-        ...book.sections[mode],
-        [index]: { ...readSection(book, mode, index), ...changes },
-      },
-    },
-  }));
+function addPageRange(state, bookId, start, end, now = Date.now()) {
+  return updateBook(state, bookId, (book) => {
+    const { pageCount } = resolveSettings(state.defaults, book.settings);
+    if (validatePageRange(book, start, end, pageCount)) return book;
+
+    const page = Math.min(Math.max(book.positions.page ?? 1, 1), pageCount);
+    return {
+      ...book,
+      pageRanges: [...(book.pageRanges ?? []), makePageRange(book, start, end, now)],
+      positions: page < start || page > end ? { ...book.positions, page: start } : book.positions,
+    };
+  });
+}
+
+function removePageRange(state, bookId, start, end) {
+  return updateBook(state, bookId, (book) => {
+    const range = book.pageRanges?.find((entry) => entry.start === start && entry.end === end);
+    if (!range) return book;
+
+    const updated = { ...book, pageRanges: book.pageRanges.filter((entry) => entry !== range) };
+    if (range.summary.trim()) {
+      updated.savedPageRanges = [...(book.savedPageRanges ?? []), range];
+    }
+    return updated;
+  });
+}
+
+function updateSection(state, bookId, mode, index, { summary, ...changes }, now = Date.now()) {
+  return updateBook(state, bookId, (book) => {
+    const section = book.sections[mode][index] ?? EMPTY_SECTION;
+    const range = mode === "page" ? findPageRange(book, index) : undefined;
+    const updated = { ...book };
+    let sectionWithSummary = section;
+
+    if (summary !== undefined) {
+      if (range) {
+        const revised = withSummaryText(range, summary, now);
+        if (revised !== range) {
+          updated.pageRanges = book.pageRanges.map((entry) => entry === range ? revised : entry);
+        }
+      } else {
+        sectionWithSummary = withSummaryText(section, summary, now);
+      }
+    }
+
+    if (sectionWithSummary !== section || Object.keys(changes).length) {
+      updated.sections = {
+        ...book.sections,
+        [mode]: {
+          ...book.sections[mode],
+          [index]: { ...sectionWithSummary, ...changes },
+        },
+      };
+    }
+    return updated;
+  });
 }
 
 function saveNote(state, bookId, mode, index, { id, title, body }) {
@@ -184,6 +245,8 @@ module.exports = {
   updateAppSettings,
   updateBookSettings,
   navigateTo,
+  addPageRange,
+  removePageRange,
   updateSection,
   saveNote,
   deleteNote,
