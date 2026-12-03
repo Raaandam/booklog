@@ -1,0 +1,55 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm test
+      - name: Generate the native Android project
+        run: npx --no-install expo prebuild --platform android --no-install
+      - name: Build an unsigned production APK
+        working-directory: android
+        run: |
+          # The Expo template sets a debug signer on release builds. Sign offline after CI.
+          sed -i '/^        release {/,/^        }/s/signingConfig signingConfigs.debug/signingConfig null/' app/build.gradle
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Check the packaged app
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          unzip -tq "$apk"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/apk-contents.txt"
+          grep -Fx 'assets/index.android.bundle' "$RUNNER_TEMP/apk-contents.txt"
+          grep -E '^lib/arm64-v8a/.+\.so$' "$RUNNER_TEMP/apk-contents.txt" > /dev/null
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='com.booklog.notebook'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -F 'launchable-activity:' "$RUNNER_TEMP/apk-badging.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: booklog-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

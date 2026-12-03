@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Booklog",
+    "slug": "booklog",
+    "version": "1.0.0",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F6F1E8",
+    "android": {
+      "package": "com.booklog.notebook"
+    },
+    "ios": {
+      "bundleIdentifier": "com.booklog.notebook",
+      "supportsTablet": true
+    }
+  }
+}
