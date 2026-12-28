@@ -125,6 +125,24 @@ function openBook(state, bookId) {
   };
 }
 
+function deleteBook(state, bookId) {
+  const removed = state.books.find((book) => book.id === bookId);
+  if (!removed) return state;
+  const books = state.books.filter((book) => book.id !== bookId);
+  const activeBookId = state.activeBookId === bookId ? null : state.activeBookId;
+  return {
+    ...state,
+    books,
+    activeBookId,
+    lastBookId: books.find((book) => book.id === state.lastBookId)?.id ?? activeBookId ?? books[0]?.id ?? null,
+    journal: (state.journal ?? []).map((entry) => {
+      if (entry.bookId !== bookId) return entry;
+      const { bookId: formerId, ...rest } = entry;
+      return { ...rest, formerBookTitle: removed.title };
+    }),
+  };
+}
+
 function updateBookSummary(state, bookId, summary, now = Date.now()) {
   return updateBook(state, bookId, (book) =>
     withSummaryText({ summary: "", ...book }, summary, now));
@@ -295,6 +313,7 @@ module.exports = {
   currentSection,
   readSection,
   openBook,
+  deleteBook,
   updateBookSummary,
   readingLog,
   saveEntry,

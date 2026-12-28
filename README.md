@@ -12,10 +12,18 @@ The installed Android app works offline. For iPhone, use the Expo Go instruction
 
 1. Open **Library → New book**, enter a title, and optionally add the author.
 2. Open **Book settings** in the book’s top bar. Choose chapters or pages and enter the count for your book.
-3. Open **Chapter** or **Page** and write a summary. It saves as you type. Use **Add note** for observations, quotations, or questions.
+3. Tap **Read** on the cassette to write a chapter or page summary. It saves as you type. Use **Add note** for observations, quotations, or questions.
 4. Use the previous and next buttons to move one section at a time. Tap the chapter or page number to jump directly to another section.
 
 The shelf opens when you start Booklog. Tap a spine to open a book or **Continue** to return to your last book. Each percentage shows the current chapter or page divided by the total. The first launch includes *The Secret Garden* with sample summaries and a note.
+
+### Manage books on the shelf
+
+Hold a book spine or tap its three dots to edit the title and author, change book settings, or delete the book. Confirming deletion permanently removes its summaries, notes and characters. Journal entries keep the book title and reading position.
+
+### Use Mixtape
+
+The cassette shows your current chapter or page. Use **Prev** and **Next** to move one step, or tap **List** to jump to a number. Tap **Write** to start a journal entry at your current position. **Cast** opens the character list.
 
 ### Review a book
 
@@ -35,7 +43,7 @@ New summaries show their added date in small text below the editor. Editing the 
 
 ### Track characters across the book
 
-Open a book and tap **Characters**. The **Standard** template includes role in the story, motivations, personality and traits, relationships, background, and character arc. Character profiles belong to the whole book, so you can revisit them from any chapter or page.
+Open a book and tap **Cast**. The **Standard** template includes role in the story, motivations, personality and traits, relationships, background, and character arc. Character profiles belong to the whole book, so you can revisit them from any chapter or page.
 
 Open **Character templates** in **App defaults** to create or edit a template for the library. Open the same option in **Book settings** to create a book-only template or customize an inherited one. Each scope can also set the default template for new characters. You can change an existing character’s template and still read answers from fields outside its current template.
 

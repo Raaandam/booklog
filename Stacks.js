@@ -17,12 +17,13 @@ const s = StyleSheet.create({
   shelf: { paddingTop: 14, paddingBottom: 40, gap: 23 },
   heading: { fontFamily: serif, fontSize: 37, fontWeight: "bold", letterSpacing: -1.5, color: colors.ink },
   spine: {
-    alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 12,
-    borderRadius: 6, paddingHorizontal: 15, paddingVertical: 12,
+    alignSelf: "center", flexDirection: "row", borderRadius: 6,
     borderTopWidth: 2, borderTopColor: "#FFFFFF35", borderBottomWidth: 4,
     borderBottomColor: "#00000026",
     boxShadow: "0 4px 6px #26160939, inset 0 3px 5px #FFFFFF23, inset 0 -5px 6px #00000026",
   },
+  open: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 14, paddingVertical: 10 },
+  more: { width: 46, minHeight: 46, alignItems: "center", justifyContent: "center" },
   number: { fontFamily: mono, fontSize: 12, borderRightWidth: 1, paddingRight: 11 },
   title: { fontFamily: serif, fontSize: 20, flex: 1 },
   percent: { fontSize: 12, fontVariant: ["tabular-nums"] },
@@ -54,7 +55,7 @@ export function Links({ tabs, selected, onSelect, Icon }) {
   );
 }
 
-export function Library({ state, saveStatus, onNew, onOpen, Button, Icon }) {
+export function Library({ state, saveStatus, onNew, onOpen, onManage, Button, Icon }) {
   const { books, defaults, lastBookId } = state;
   const recent = books.find((book) => book.id === lastBookId) ?? books[0];
   return (
@@ -70,14 +71,20 @@ export function Library({ state, saveStatus, onNew, onOpen, Button, Icon }) {
           const [backgroundColor, color, width, minHeight] = bindings[i % bindings.length];
           const percent = Math.min(index === count ? 100 : 99, Math.round(index * 100 / count));
           return (
-            <Pressable key={book.id} accessibilityRole="button"
-              accessibilityLabel={[book.title, book.author, `${mode} ${index} of ${count}`].filter(Boolean).join(", ")}
-              onPress={() => onOpen(book.id)}
-              style={({ pressed }) => [s.spine, { width, minHeight, backgroundColor }, pressed && styles.pressed]}>
-              <Text style={[s.number, { color, borderColor: color }]}>{String(i + 1).padStart(2, "0")}</Text>
-              <Text style={[s.title, { color }]}>{book.title}</Text>
-              <Text style={[s.percent, { color }]}>{percent}%</Text>
-            </Pressable>
+            <View key={book.id} style={[s.spine, { width, minHeight, backgroundColor }]}>
+              <Pressable accessibilityRole="button"
+                accessibilityLabel={[book.title, book.author, `${mode} ${index} of ${count}`].filter(Boolean).join(", ")}
+                onPress={() => onOpen(book.id)} onLongPress={() => onManage(book.id)}
+                style={({ pressed }) => [s.open, pressed && styles.pressed]}>
+                <Text style={[s.number, { color, borderColor: color }]}>{String(i + 1).padStart(2, "0")}</Text>
+                <Text style={[s.title, { color }]}>{book.title}</Text>
+                <Text style={[s.percent, { color }]}>{percent}%</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={"Manage " + book.title}
+                style={({ pressed }) => [s.more, pressed && styles.pressed]} onPress={() => onManage(book.id)}>
+                <Text style={{ color, letterSpacing: 1 }}>•••</Text>
+              </Pressable>
+            </View>
           );
         })}
       </View>
@@ -157,7 +164,9 @@ export function Journal({ state, book, commit, onWrite, Button, IconButton }) {
               <IconButton name="edit" label="Edit entry" onPress={() => onWrite(entry)} />
               <IconButton name="delete" label="Delete entry" onPress={() => remove(entry.id)} />
             </View>
-            {source && <Text style={styles.mutedText}>{source.title} / {location(entry)}</Text>}
+            {(source || entry.formerBookTitle) && (
+              <Text style={styles.mutedText}>{source?.title ?? entry.formerBookTitle} / {location(entry)}</Text>
+            )}
             <Text selectable style={s.prose}>{entry.body}</Text>
           </View>
         );

@@ -2,15 +2,15 @@
   "expo": {
     "name": "Booklog",
     "slug": "booklog",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "userInterfaceStyle": "light",
     "backgroundColor": "#F6F1E8",
     "android": {
-      "versionCode": 3,
+      "versionCode": 4,
       "package": "com.booklog.notebook"
     },
     "ios": {
-      "buildNumber": "3",
+      "buildNumber": "4",
       "bundleIdentifier": "com.booklog.notebook",
       "supportsTablet": true
     }

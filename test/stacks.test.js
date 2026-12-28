@@ -1,12 +1,46 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  addPageRange, createBook, createInitialState, deleteEntry, navigateTo, openBook,
-  parseStoredState, readingLog, saveEntry, saveNote, updateBookSummary, updateSection,
+  addPageRange, createBook, createInitialState, deleteBook, deleteEntry, navigateTo, openBook,
+  parseStoredState, readingLog, saveEntry, saveNote, updateBookSettings, updateBookSummary, updateSection,
 } = require("../model");
 
 const reload = (state) => parseStoredState(JSON.stringify(state));
 const notebook = () => createBook(createInitialState(), { title: "North", author: "" }, "north");
+
+test("editing another book on the shelf keeps the current book and its writing", () => {
+  const state = openBook(notebook(), null);
+  const original = state.books[0];
+  const updated = reload(updateBookSettings(state, original.id, original.settings, { title: "Garden", author: "Burnett" }));
+  assert.deepEqual(updated.books[0], { ...original, title: "Garden", author: "Burnett" });
+  assert.equal(updated.activeBookId, null);
+  assert.equal(updated.lastBookId, "north");
+  assert.equal(deleteBook(updated, original.id).lastBookId, "north");
+});
+
+test("deleting a book keeps its dated journal entries and the other books", () => {
+  let state = navigateTo(notebook(), "north", "chapter", 4);
+  state = saveEntry(state, { bookId: "north", body: "A new idea" }, 123);
+  state = saveEntry(state, { body: "Personal" }, 456);
+  const next = reload(deleteBook(openBook(state, null), "north"));
+  assert.deepEqual(next.books, [state.books[0]]);
+  assert.equal(next.lastBookId, state.books[0].id);
+  assert.equal(next.activeBookId, null);
+  assert.deepEqual(next.journal[0], state.journal[0]);
+  assert.deepEqual(next.journal[1], {
+    id: state.journal[1].id, body: "A new idea", createdAt: 123, formerBookTitle: "North", mode: "chapter", index: 4,
+  });
+  assert.equal(deleteBook(next, "north"), next);
+});
+
+test("deleting the last book survives a reload without restoring the sample", () => {
+  const state = createInitialState();
+  const empty = reload(deleteBook(state, state.activeBookId));
+  assert.deepEqual(empty.books, []);
+  assert.equal(empty.activeBookId, null);
+  assert.equal(empty.lastBookId, null);
+  assert.equal(createBook(empty, { title: "New", author: "" }, "new").lastBookId, "new");
+});
 
 test("the shelf remembers the last book after restart and repeated visits", () => {
   let state = navigateTo(notebook(), "north", "chapter", 4);

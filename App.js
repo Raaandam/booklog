@@ -22,6 +22,7 @@ import {
   createBook,
   createInitialState,
   currentSection,
+  deleteBook,
   deleteNote,
   navigateTo,
   openBook,
@@ -40,6 +41,7 @@ import AppearancePicker from "./AppearancePicker";
 import { colors, styles } from "./styles";
 import { EntryForm, Journal, Library, Links, Overview } from "./Stacks";
 import SummaryCard from "./SummaryCard";
+import Mixtape from "./Mixtape";
 import { Characters, CharacterTemplates } from "./Characters";
 
 const labels = {
@@ -138,11 +140,11 @@ function IconButton({ name, label, onPress, light = false, disabled = false }) {
   );
 }
 
-function TopBar({ book, journal, onLibrary, onSettings, onCharacters }) {
+function TopBar({ book, journal, onLibrary, onSettings, onCharacters, onDeck }) {
   return (
     <View style={[styles.topBar, styles.frame]}>
       {book || journal ? (
-        <Button label="Library" icon="back" variant="plain" onPress={onLibrary} />
+        <Button label={onDeck ? "Mixtape" : "Library"} icon="back" variant="plain" onPress={onDeck ?? onLibrary} />
       ) : (
         <View style={styles.brand}>
           <View style={styles.brandMark}><Icon name="book" color={colors.ink} /></View>
@@ -276,9 +278,9 @@ function FormError({ error }) {
   return error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : null;
 }
 
-function BookForm({ onSave }) {
-  const [title, setTitle] = useState("");
-  const [author, setAuthor] = useState("");
+function BookForm({ book, onSave }) {
+  const [title, setTitle] = useState(book?.title ?? "");
+  const [author, setAuthor] = useState(book?.author ?? "");
   const [error, setError] = useState("");
 
   function submit() {
@@ -286,7 +288,7 @@ function BookForm({ onSave }) {
       setError("Enter a book title.");
       return;
     }
-    onSave({ title, author });
+    onSave({ title: title.trim(), author: author.trim() });
   }
 
   return (
@@ -294,7 +296,7 @@ function BookForm({ onSave }) {
       <Field label="Book title" value={title} onChangeText={setTitle} placeholder="e.g. The Secret Garden" />
       <Field label="Author (optional)" value={author} onChangeText={setAuthor} placeholder="Author’s name" />
       <FormError error={error} />
-      <Button label="Create book" variant="primary" onPress={submit} />
+      <Button label={book ? "Save changes" : "Create book"} variant="primary" onPress={submit} />
     </>
   );
 }
@@ -485,7 +487,7 @@ function SettingsForm({ defaults, book, onSave, onAppDefaults, onTemplates }) {
   );
 }
 
-function Sheet({ title, onClose, background, scrollRef, children }) {
+function Sheet({ title, onClose, background, scrollRef, contentKey, children }) {
   const currentBackground = useContext(BackgroundContext);
   const palette = background ?? currentBackground;
   return (
@@ -497,7 +499,7 @@ function Sheet({ title, onClose, background, scrollRef, children }) {
             <Text accessibilityRole="header" style={styles.sheetTitle}>{title}</Text>
             <IconButton name="close" label="Close" onPress={onClose} />
           </View>
-          <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
+          <ScrollView key={contentKey} ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
             {children}
           </ScrollView>
         </SafeAreaView>
@@ -518,7 +520,7 @@ function NotebookScreen({ background, children }) {
 
 function Notebook() {
   const [state, setState] = useState(null);
-  const [tab, setTab] = useState("Read");
+  const [tab, setTab] = useState("Deck");
   const [bookView, setBookView] = useState("notebook");
   const [templateScope, setTemplateScope] = useState(null);
   const [sheet, setSheet] = useState(null);
@@ -584,8 +586,8 @@ function Notebook() {
   useEffect(() => {
     if ((!activeBookId && tab !== "Journal") || sheet || bookView === "characters") return undefined;
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      setTab("Read");
-      if (activeBookId) commit((previous) => openBook(previous, null));
+      setTab("Deck");
+      if (activeBookId && tab === "Deck") commit((previous) => openBook(previous, null));
       return true;
     });
     return () => back.remove();
@@ -601,11 +603,14 @@ function Notebook() {
   }
 
   const book = state.books.find((entry) => entry.id === activeBookId);
+  const sheetBook = sheet?.bookId ? state.books.find((item) => item.id === sheet.bookId) : book;
+  const deck = book && tab === "Deck" && bookView === "notebook";
   const selected = book ? currentSection(book, state.defaults) : null;
   const appBackground = getBackground(state.defaults.background);
-  const background = book
+  const paper = book
     ? getBackground(resolveSettings(state.defaults, book.settings).background)
     : appBackground.id === "parchment" ? { ...appBackground, paper: "#E9E6E0" } : appBackground;
+  const background = deck ? { ...paper, paper: "#D9DAD6" } : paper;
   const close = () => {
     if (templateScope) setTemplateScope(null);
     else setSheet(null);
@@ -614,7 +619,7 @@ function Notebook() {
     Keyboard.dismiss();
     setSheet({ kind, note });
   };
-  const selectBook = (id, nextTab = "Read") => {
+  const selectBook = (id, nextTab = "Deck") => {
     setTab(nextTab);
     setBookView("notebook");
     if (id !== activeBookId) commit((previous) => openBook(previous, id));
@@ -636,6 +641,8 @@ function Notebook() {
   }
 
   const titles = {
+    manage: "Manage book",
+    editBook: "Edit book",
     entry: sheet?.note ? "Edit entry" : "New journal entry",
     add: "New book",
     note: sheet?.note ? "Edit note" : "Add note",
@@ -654,13 +661,15 @@ function Notebook() {
         journal={!book && tab === "Journal"}
         book={book}
         onLibrary={() => selectBook(null)}
-        onCharacters={bookView === "notebook" ? () => {
+        onDeck={book && !deck ? () => selectBook(book.id) : undefined}
+        onCharacters={bookView === "notebook" && !deck ? () => {
           Keyboard.dismiss();
           setBookView("characters");
         } : undefined}
         onSettings={() => show(book ? "bookSettings" : "appSettings")}
       />
-      <SafeAreaView edges={["bottom"]} style={[styles.paper, { backgroundColor: background.paper }]}>
+      <SafeAreaView edges={["bottom"]} style={[styles.paper, { backgroundColor: background.paper },
+        deck && { backgroundImage: "linear-gradient(115deg, #D9DAD6, #F4F2EB 38%, #BCBEBD)" }]}>
         {saveStatus === "unavailable" && bookView !== "characters" && (book || tab === "Journal") && (
           <View style={styles.frame}>
             <Text accessibilityRole="alert" style={styles.errorText}>Could not save changes on this device.</Text>
@@ -669,12 +678,16 @@ function Notebook() {
         <ScrollView automaticallyAdjustKeyboardInsets ref={readingScroll} key={(book?.id ?? "library") + bookView + tab} keyboardShouldPersistTaps="handled">
           {book && bookView === "characters" ? (
             <Characters
+              fromDeck={tab === "Deck"}
               state={state} book={book} commit={commit} saveStatus={saveStatus}
               Button={Button} Field={Field} Sheet={Sheet}
               onResetScroll={() => readingScroll.current?.scrollTo({ y: 0, animated: false })}
               onReturn={() => setBookView("notebook")}
               onTemplates={() => show("bookTemplates")}
             />
+          ) : deck ? (
+            <Mixtape book={book} position={selected} onNavigate={navigate} onTab={setTab}
+              onSheet={show} onCast={() => setBookView("characters")} />
           ) : book ? (
             <Workspace
               state={state}
@@ -704,28 +717,56 @@ function Notebook() {
               saveStatus={saveStatus}
               onNew={() => show("add")}
               onOpen={selectBook}
+              onManage={(bookId) => setSheet({ kind: "manage", bookId })}
             />
           )}
         </ScrollView>
       </SafeAreaView>
-      {sheet && (
+      {sheet && (!sheet.bookId || sheetBook) && (
         <Sheet
-          key={sheet.kind}
+          contentKey={sheet.kind + ":" + (sheetBook?.id ?? "")}
           scrollRef={sheetScroll}
           title={templateTitles[templateScope] ?? titles[sheet.kind]}
           onClose={close}
-          background={sheet.kind === "appSettings" ? appBackground : undefined}
+          background={sheet.kind === "appSettings" ? appBackground : paper}
         >
           {(templateScope || sheet.kind === "bookTemplates") && (
             <CharacterTemplates
-              state={state} book={templateScope === "app" ? undefined : book}
+              state={state} book={templateScope === "app" ? undefined : sheetBook}
               commit={commit} Button={Button} Field={Field}
               onResetScroll={() => sheetScroll.current?.scrollTo({ y: 0, animated: false })}
             />
           )}
-          {sheet.kind === "add" && (
-            <BookForm onSave={(details) => {
-              commit((previous) => createBook(previous, details));
+          {sheet.kind === "manage" && (
+            <>
+              <View>
+                <Text style={styles.sectionHeading}>{sheetBook.title}</Text>
+                {!!sheetBook.author && <Text style={styles.mutedText}>{sheetBook.author}</Text>}
+              </View>
+              <Button label="Edit title and author" variant="primary"
+                onPress={() => setSheet({ ...sheet, kind: "editBook" })} />
+              <Button label="Book settings" variant="outline"
+                onPress={() => setSheet({ ...sheet, kind: "bookSettings" })} />
+              <Pressable accessibilityRole="button" style={({ pressed }) => [styles.button, pressed && styles.pressed]} onPress={() => {
+                Alert.alert('Delete "' + sheetBook.title + '"?',
+                  "This permanently removes the book, its summaries, notes and characters. Your journal entries will stay in the journal.",
+                  [
+                    { text: "Cancel", style: "cancel" },
+                    { text: "Delete book", style: "destructive", onPress: () => {
+                      commit((previous) => deleteBook(previous, sheetBook.id));
+                      close();
+                    } },
+                  ]);
+              }}>
+                <Text style={[styles.buttonLabel, styles.errorText]}>Delete book</Text>
+              </Pressable>
+            </>
+          )}
+          {(sheet.kind === "add" || sheet.kind === "editBook") && (
+            <BookForm book={sheet.kind === "editBook" ? sheetBook : undefined} onSave={(details) => {
+              commit((previous) => sheet.kind === "editBook"
+                ? updateBookSettings(previous, sheetBook.id, sheetBook.settings, details)
+                : createBook(previous, details));
               close();
             }} />
           )}
@@ -754,7 +795,7 @@ function Notebook() {
             <View style={templateScope ? { display: "none" } : { gap: 16 }}>
               <SettingsForm
                 defaults={state.defaults}
-                book={sheet.kind === "bookSettings" ? book : undefined}
+                book={sheet.kind === "bookSettings" ? sheetBook : undefined}
                 onAppDefaults={() => show("appSettings")}
                 onTemplates={() => {
                   Keyboard.dismiss();
@@ -762,7 +803,7 @@ function Notebook() {
                 }}
                 onSave={(settings, details) => {
                   commit((previous) => sheet.kind === "bookSettings"
-                    ? updateBookSettings(previous, book.id, settings, details)
+                    ? updateBookSettings(previous, sheetBook.id, settings, details)
                     : updateAppSettings(previous, settings));
                   close();
                 }}

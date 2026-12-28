@@ -151,7 +151,7 @@ function ProfileAnswers({ title, fields, showTemplate }) {
   );
 }
 
-export function Characters({ state, book, commit, onReturn, onTemplates, onResetScroll, saveStatus, Button, Field, Sheet }) {
+export function Characters({ state, book, fromDeck, commit, onReturn, onTemplates, onResetScroll, saveStatus, Button, Field, Sheet }) {
   const [selectedId, setSelectedId] = useState(null);
   const [editor, setEditor] = useState(null);
   const characters = book.characters ?? [];
@@ -183,13 +183,15 @@ export function Characters({ state, book, commit, onReturn, onTemplates, onReset
   return (
     <>
       <View style={[styles.frame, styles.workspace]}>
-        <View style={local.back}>
-          <Button
-            label={selected ? "All characters" : "Back to reading"}
-            icon="back"
-            onPress={selected ? () => openProfile(null) : onReturn}
-          />
-        </View>
+        {(selected || !fromDeck) && (
+          <View style={local.back}>
+            <Button
+              label={selected ? "All characters" : "Back to reading"}
+              icon="back"
+              onPress={selected ? () => openProfile(null) : onReturn}
+            />
+          </View>
+        )}
         <View style={local.toolbar}>
           <View style={local.grow}>
             <Text accessibilityRole="header" style={styles.sectionHeading}>{selected?.name ?? "Characters"}</Text>
