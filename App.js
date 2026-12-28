@@ -11,7 +11,6 @@ import {
   ScrollView,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -38,7 +37,8 @@ import {
 } from "./model";
 import { findBackground, getBackground } from "./appearance";
 import AppearancePicker from "./AppearancePicker";
-import { colors, frameMaxWidth, styles } from "./styles";
+import { colors, styles } from "./styles";
+import { EntryForm, Journal, Library, Links, Overview } from "./Stacks";
 import SummaryCard from "./SummaryCard";
 import { Characters, CharacterTemplates } from "./Characters";
 
@@ -55,6 +55,7 @@ const symbols = {
   plus: "+",
   close: "×",
   edit: "✎",
+  notes: "▤",
   down: "⌄",
   delete: "×",
 };
@@ -86,7 +87,7 @@ function Icon({ name, color = colors.ink }) {
       importantForAccessibility="no"
       accessible={false}
       allowFontScaling={false}
-      style={[styles.symbol, name === "edit" && styles.smallSymbol, { color }]}
+      style={[styles.symbol, (name === "edit" || name === "notes") && styles.smallSymbol, { color }]}
     >
       {symbols[name]}
     </Text>
@@ -137,211 +138,119 @@ function IconButton({ name, label, onPress, light = false, disabled = false }) {
   );
 }
 
-function Cover({ background, compact = false }) {
-  return (
-    <View
-      accessible={false}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.cover, compact && styles.compactCover, { backgroundColor: background.cover, borderColor: background.coverBorder }]}
-    >
-      <View style={[styles.coverSpine, { backgroundColor: background.coverSpine }]} />
-      <View style={[styles.coverFrame, compact && styles.compactCoverFrame]}>
-        <View style={[styles.coverSprig, compact && styles.compactSprig]}>
-          <View style={styles.sprigStem} />
-          <View style={[styles.sprigLeaf, styles.sprigLeft]} />
-          <View style={[styles.sprigLeaf, styles.sprigRight]} />
-        </View>
-        <View style={styles.coverRule} />
-      </View>
-    </View>
-  );
-}
-
-function useStackedBookTitle() {
-  const { width, fontScale } = useWindowDimensions();
-  return Math.min(width, frameMaxWidth) < 440 * fontScale;
-}
-
-function BookTitle({ title, heading = false }) {
-  return (
-    <Text
-      accessibilityRole={heading ? "header" : undefined}
-      android_hyphenationFrequency="normal"
-      lineBreakStrategyIOS="standard"
-      style={heading ? styles.heroTitle : styles.libraryTitle}
-    >
-      {title}
-    </Text>
-  );
-}
-
-function TopBar({ book, onLibrary, onSettings, onCharacters }) {
+function TopBar({ book, journal, onLibrary, onSettings, onCharacters }) {
   return (
     <View style={[styles.topBar, styles.frame]}>
-      {book ? (
-        <Button label="Library" icon="back" variant="light" onPress={onLibrary} />
+      {book || journal ? (
+        <Button label="Library" icon="back" variant="plain" onPress={onLibrary} />
       ) : (
         <View style={styles.brand}>
-          <View style={styles.brandMark}><Icon name="book" color={colors.gold} /></View>
-          <Text style={styles.brandName}>Booklog</Text>
+          <View style={styles.brandMark}><Icon name="book" color={colors.ink} /></View>
+          <Text style={styles.brandName}>BOOKLOG / LIBRARY</Text>
         </View>
       )}
       {book && onCharacters && (
-        <Button label="Characters" variant="light" onPress={onCharacters} />
+        <Button label="Characters" variant="plain" onPress={onCharacters} />
       )}
       <IconButton
         name="settings"
         label={book ? "Book settings" : "App defaults"}
-        light
         onPress={onSettings}
       />
     </View>
   );
 }
 
-function Library({ books, defaults, saveStatus, onNew, onOpen }) {
-  const background = useContext(BackgroundContext);
-  const stackedTitle = useStackedBookTitle();
-  return (
-    <>
-      <View style={[styles.hero, { backgroundColor: background.hero, borderBottomColor: background.trim }]}>
-        <View style={[styles.frame, styles.libraryHero]}>
-          <Text accessibilityRole="header" style={styles.heroTitle}>Your library</Text>
-          <Text style={styles.heroSubtitle}>Summaries and notes from your reading.</Text>
-        </View>
-      </View>
-      <View style={[styles.frame, styles.workspace]}>
-        {saveStatus === "unavailable" && <FormError error="Changes couldn’t be saved on this device." />}
-        <View style={styles.sectionRow}>
-          <Text accessibilityRole="header" style={styles.sectionHeading}>
-            {books.length} {books.length === 1 ? "book" : "books"}
-          </Text>
-          <Button label="New book" icon="plus" variant="primary" onPress={onNew} />
-        </View>
-        {books.map((book) => {
-          const { mode, count, index } = currentSection(book, defaults);
-          const bookBackground = getBackground(resolveSettings(defaults, book.settings).background);
-          return (
-            <Pressable
-              key={book.id}
-              accessibilityRole="button"
-              accessibilityLabel={"Open " + book.title}
-              onPress={() => onOpen(book.id)}
-              style={({ pressed }) => [styles.libraryCard, stackedTitle && styles.libraryCardStacked, pressed && styles.pressed]}
-            >
-              <Cover background={bookBackground} compact />
-              <View style={[styles.libraryInfo, stackedTitle && styles.stackedBookInfo]}>
-                <BookTitle title={book.title} />
-                {book.author ? <Text style={styles.mutedText}>{book.author}</Text> : null}
-                <Text style={styles.libraryPosition}>
-                  {labels[mode].single} {index} of {count}
-                </Text>
-              </View>
-              <View style={[styles.libraryCardAction, stackedTitle && styles.libraryCardActionStacked]}>
-                <Icon name="next" color={colors.muted} />
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-    </>
-  );
-}
-
-function Workspace({ book, defaults, saveStatus, onNavigate, onSummary, onSheet, onDelete, onCreateRange, onRemoveRange }) {
-  const background = useContext(BackgroundContext);
-  const stackedTitle = useStackedBookTitle();
+function Workspace({ book, state, commit, tab, onTab, defaults, saveStatus, onNavigate, onSummary, onSheet, onDelete, onCreateRange, onRemoveRange }) {
   const { mode, count, index, section } = currentSection(book, defaults);
   const label = labels[mode].single;
 
   return (
-    <>
-      <View style={[styles.hero, { backgroundColor: background.hero, borderBottomColor: background.trim }]}>
-        <View style={[styles.frame, styles.bookHero, stackedTitle && styles.bookHeroStacked]}>
-          <Cover background={background} compact={stackedTitle} />
-          <View style={[styles.heroInfo, stackedTitle && styles.stackedBookInfo]}>
-            <BookTitle title={book.title} heading />
-            {book.author ? <Text style={styles.heroSubtitle}>{book.author}</Text> : null}
-            <View style={styles.modeBadge}>
-              <Text style={styles.modeBadgeText}>
-                {count} {count === 1 ? label.toLowerCase() : labels[mode].plural}
-              </Text>
-            </View>
-          </View>
-        </View>
+    <View style={[styles.frame, styles.workspace]}>
+      <View style={{ gap: 5 }}>
+        <Text accessibilityRole="header" style={styles.bookHeading}>{book.title}</Text>
+        {!!book.author && <Text style={styles.mutedText}>{book.author}</Text>}
       </View>
-
-      <View style={[styles.frame, styles.workspace]}>
-        <View style={styles.navigation}>
-          <IconButton
-            name="back"
-            label={"Previous " + label.toLowerCase()}
-            disabled={index === 1}
-            onPress={() => onNavigate(index - 1)}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={label + " " + index + " of " + count + ". Go to another " + label.toLowerCase()}
-            onPress={() => onSheet("jump")}
-            style={({ pressed }) => [styles.positionButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.positionLabel}>{label} {index}</Text>
-            <Text style={styles.positionCount}> / {count}</Text>
-            <Icon name="down" color={colors.muted} />
-          </Pressable>
-          <IconButton
-            name="next"
-            label={"Next " + label.toLowerCase()}
-            disabled={index === count}
-            onPress={() => onNavigate(index + 1)}
-          />
-        </View>
-
-        {section.title ? (
-          <View style={styles.sectionIdentity}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>{section.title}</Text>
-            <IconButton name="edit" label={"Edit " + label.toLowerCase() + " title"} onPress={() => onSheet("sectionTitle")} />
+      <Links tabs={["Summary", label, "Journal", "Notes"]} selected={tab === "Read" ? label : tab}
+        onSelect={(name) => onTab(name === label ? "Read" : name)} />
+      {tab === "Journal" ? (
+        <Journal state={state} book={book} commit={commit} Button={Button} IconButton={IconButton}
+          onWrite={(entry) => onSheet("entry", entry)} />
+      ) : tab === "Summary" || tab === "Notes" ? (
+        <Overview book={book} notes={tab === "Notes"} commit={commit} saveStatus={saveStatus}
+          Button={Button} onAdd={() => { onTab("Read"); onSheet("note"); }} />
+      ) : (
+        <>
+          <View style={styles.navigation}>
+            <IconButton
+              name="back"
+              label={"Previous " + label.toLowerCase()}
+              disabled={index === 1}
+              onPress={() => onNavigate(index - 1)}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={label + " " + index + " of " + count + ". Go to another " + label.toLowerCase()}
+              onPress={() => onSheet("jump")}
+              style={({ pressed }) => [styles.positionButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.positionLabel}>{label} {index}</Text>
+              <Text style={styles.positionCount}> / {count}</Text>
+              <Icon name="down" color={colors.muted} />
+            </Pressable>
+            <IconButton
+              name="next"
+              label={"Next " + label.toLowerCase()}
+              disabled={index === count}
+              onPress={() => onNavigate(index + 1)}
+            />
           </View>
-        ) : (
-          <View style={styles.sectionIdentity}>
-            <Button label="Add a title" icon="edit" variant="outline" onPress={() => onSheet("sectionTitle")} />
-          </View>
-        )}
 
-        <SummaryCard
-          key={book.id + "-" + mode + "-" + index}
-          book={book} mode={mode} count={count} index={index} section={section}
-          saveStatus={saveStatus} onSummary={onSummary}
-          onCreateRange={onCreateRange} onRemoveRange={onRemoveRange}
-          Button={Button} Sheet={Sheet} Field={Field}
-        />
-
-        <View style={styles.notesArea}>
-          <View style={styles.sectionRow}>
-            <Text accessibilityRole="header" style={styles.sectionHeading}>Notes</Text>
-            <Button label="Add note" icon="plus" variant="outline" onPress={() => onSheet("note")} />
-          </View>
-          {section.notes.length === 0 && (
-            <View style={styles.emptyNote}>
-              <Text style={styles.mutedText}>Save a question, an observation, or a passage you want to remember.</Text>
+          {section.title ? (
+            <View style={styles.sectionIdentity}>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>{section.title}</Text>
+              <IconButton name="edit" label={"Edit " + label.toLowerCase() + " title"} onPress={() => onSheet("sectionTitle")} />
+            </View>
+          ) : (
+            <View style={styles.sectionIdentity}>
+              <Button label="Add a title" icon="edit" variant="outline" onPress={() => onSheet("sectionTitle")} />
             </View>
           )}
-          {section.notes.map((note) => (
-            <View key={note.id} style={styles.noteCard}>
-              <View style={styles.noteTop}>
-                <Text style={styles.noteTitle}>{note.title || "Note"}</Text>
-                <View style={styles.noteActions}>
-                  <IconButton name="edit" label={"Edit " + (note.title || "note")} onPress={() => onSheet("note", note)} />
-                  <IconButton name="delete" label={"Delete " + (note.title || "note")} onPress={() => onDelete(note)} />
-                </View>
-              </View>
-              <Text selectable style={styles.noteBody}>{note.body}</Text>
+
+          <SummaryCard
+            key={book.id + "-" + mode + "-" + index}
+            book={book} mode={mode} count={count} index={index} section={section}
+            saveStatus={saveStatus} onSummary={onSummary}
+            onCreateRange={onCreateRange} onRemoveRange={onRemoveRange}
+            Button={Button} Sheet={Sheet} Field={Field}
+          />
+
+          <View style={styles.notesArea}>
+            <View style={styles.sectionRow}>
+              <Text accessibilityRole="header" style={styles.sectionHeading}>Notes</Text>
+              <Button label="Add note" icon="plus" variant="outline" onPress={() => onSheet("note")} />
             </View>
-          ))}
-        </View>
-      </View>
-    </>
+            {section.notes.length === 0 && (
+              <View style={styles.emptyNote}>
+                <Text style={styles.mutedText}>Save a question, an observation, or a passage you want to remember.</Text>
+              </View>
+            )}
+            {section.notes.map((note) => (
+              <View key={note.id} style={styles.noteCard}>
+                <View style={styles.noteTop}>
+                  <Text style={styles.noteTitle}>{note.title || "Note"}</Text>
+                  <View style={styles.noteActions}>
+                    <IconButton name="edit" label={"Edit " + (note.title || "note")} onPress={() => onSheet("note", note)} />
+                    <IconButton name="delete" label={"Delete " + (note.title || "note")} onPress={() => onDelete(note)} />
+                  </View>
+                </View>
+                <Text selectable style={styles.noteBody}>{note.body}</Text>
+              </View>
+            ))}
+          </View>
+        </>
+      )}
+    </View>
   );
 }
 
@@ -600,7 +509,7 @@ function Sheet({ title, onClose, background, scrollRef, children }) {
 function NotebookScreen({ background, children }) {
   return (
     <BackgroundContext.Provider value={background}>
-      <SafeAreaView style={[styles.screen, { backgroundColor: background.hero }]} edges={["top"]}>
+      <SafeAreaView style={[styles.screen, { backgroundColor: background.paper }]} edges={["top"]}>
         {children}
       </SafeAreaView>
     </BackgroundContext.Provider>
@@ -609,6 +518,7 @@ function NotebookScreen({ background, children }) {
 
 function Notebook() {
   const [state, setState] = useState(null);
+  const [tab, setTab] = useState("Read");
   const [bookView, setBookView] = useState("notebook");
   const [templateScope, setTemplateScope] = useState(null);
   const [sheet, setSheet] = useState(null);
@@ -627,6 +537,7 @@ function Notebook() {
     let active = true;
     AsyncStorage.getItem(STORAGE_KEY)
       .then(parseStoredState)
+      .then((stored) => openBook(stored, null))
       .then((stored) => {
         if (!active) return;
         currentState.current = stored;
@@ -634,7 +545,7 @@ function Notebook() {
       })
       .catch(() => {
         if (!active) return;
-        const initial = createInitialState();
+        const initial = openBook(createInitialState(), null);
         readFailed.current = true;
         currentState.current = initial;
         setState(initial);
@@ -671,13 +582,14 @@ function Notebook() {
 
   const activeBookId = state?.activeBookId;
   useEffect(() => {
-    if (!activeBookId || sheet || bookView === "characters") return undefined;
+    if ((!activeBookId && tab !== "Journal") || sheet || bookView === "characters") return undefined;
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      commit((previous) => openBook(previous, null));
+      setTab("Read");
+      if (activeBookId) commit((previous) => openBook(previous, null));
       return true;
     });
     return () => back.remove();
-  }, [activeBookId, sheet, bookView]);
+  }, [activeBookId, sheet, bookView, tab]);
 
   if (!state) {
     return (
@@ -691,7 +603,9 @@ function Notebook() {
   const book = state.books.find((entry) => entry.id === activeBookId);
   const selected = book ? currentSection(book, state.defaults) : null;
   const appBackground = getBackground(state.defaults.background);
-  const background = book ? getBackground(resolveSettings(state.defaults, book.settings).background) : appBackground;
+  const background = book
+    ? getBackground(resolveSettings(state.defaults, book.settings).background)
+    : appBackground.id === "parchment" ? { ...appBackground, paper: "#E9E6E0" } : appBackground;
   const close = () => {
     if (templateScope) setTemplateScope(null);
     else setSheet(null);
@@ -700,9 +614,10 @@ function Notebook() {
     Keyboard.dismiss();
     setSheet({ kind, note });
   };
-  const selectBook = (id) => {
+  const selectBook = (id, nextTab = "Read") => {
+    setTab(nextTab);
     setBookView("notebook");
-    commit((previous) => openBook(previous, id));
+    if (id !== activeBookId) commit((previous) => openBook(previous, id));
   };
   const navigate = (index) => commit((previous) => navigateTo(previous, book.id, selected.mode, index));
   const changeSection = (changes) => commit((previous) =>
@@ -721,6 +636,7 @@ function Notebook() {
   }
 
   const titles = {
+    entry: sheet?.note ? "Edit entry" : "New journal entry",
     add: "New book",
     note: sheet?.note ? "Edit note" : "Add note",
     sectionTitle: "Section title",
@@ -733,8 +649,9 @@ function Notebook() {
 
   return (
     <NotebookScreen background={background}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <TopBar
+        journal={!book && tab === "Journal"}
         book={book}
         onLibrary={() => selectBook(null)}
         onCharacters={bookView === "notebook" ? () => {
@@ -744,7 +661,12 @@ function Notebook() {
         onSettings={() => show(book ? "bookSettings" : "appSettings")}
       />
       <SafeAreaView edges={["bottom"]} style={[styles.paper, { backgroundColor: background.paper }]}>
-        <ScrollView ref={readingScroll} key={(book?.id ?? "library") + bookView} keyboardShouldPersistTaps="handled">
+        {saveStatus === "unavailable" && bookView !== "characters" && (book || tab === "Journal") && (
+          <View style={styles.frame}>
+            <Text accessibilityRole="alert" style={styles.errorText}>Could not save changes on this device.</Text>
+          </View>
+        )}
+        <ScrollView automaticallyAdjustKeyboardInsets ref={readingScroll} key={(book?.id ?? "library") + bookView + tab} keyboardShouldPersistTaps="handled">
           {book && bookView === "characters" ? (
             <Characters
               state={state} book={book} commit={commit} saveStatus={saveStatus}
@@ -755,6 +677,10 @@ function Notebook() {
             />
           ) : book ? (
             <Workspace
+              state={state}
+              commit={commit}
+              tab={tab}
+              onTab={setTab}
               book={book}
               defaults={state.defaults}
               saveStatus={saveStatus}
@@ -765,10 +691,16 @@ function Notebook() {
               onSheet={show}
               onDelete={confirmDelete}
             />
+          ) : tab === "Journal" ? (
+            <View style={[styles.frame, styles.workspace]}>
+              <Journal state={state} commit={commit} Button={Button} IconButton={IconButton}
+                onWrite={(entry) => show("entry", entry)} />
+            </View>
           ) : (
             <Library
-              books={state.books}
-              defaults={state.defaults}
+              state={state}
+              Icon={Icon}
+              Button={Button}
               saveStatus={saveStatus}
               onNew={() => show("add")}
               onOpen={selectBook}
@@ -796,6 +728,9 @@ function Notebook() {
               commit((previous) => createBook(previous, details));
               close();
             }} />
+          )}
+          {sheet.kind === "entry" && (
+            <EntryForm entry={sheet.note} book={book} commit={commit} close={close} Button={Button} Field={Field} />
           )}
           {sheet.kind === "note" && (
             <NoteForm note={sheet.note} onSave={(note) => {

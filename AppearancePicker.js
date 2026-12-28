@@ -27,9 +27,7 @@ export default function AppearancePicker({ value, onChange, inherited }) {
               onPress={() => onChange(option.value)}
               style={({ pressed }) => [styles.backgroundOption, checked && styles.selectedOption, pressed && styles.pressed]}
             >
-              <View style={[styles.backgroundSwatch, { backgroundColor: option.background.paper }]}>
-                <View style={[styles.backgroundSwatchHeader, { backgroundColor: option.background.hero }]} />
-              </View>
+              <View style={[styles.backgroundSwatch, { backgroundColor: option.background.paper }]} />
               <Text style={styles.backgroundOptionLabel}>{option.label}</Text>
               {checked && (
                 <Text accessible={false} importantForAccessibility="no" allowFontScaling={false} style={styles.backgroundOptionCheck}>✓</Text>

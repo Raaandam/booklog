@@ -12,10 +12,18 @@ The installed Android app works offline. For iPhone, use the Expo Go instruction
 
 1. Open **Library → New book**, enter a title, and optionally add the author.
 2. Open **Book settings** in the book’s top bar. Choose chapters or pages and enter the count for your book.
-3. Write a **Summary** for the current chapter or page. It saves as you type. Use **Add note** for separate observations, quotations, or questions.
+3. Open **Chapter** or **Page** and write a summary. It saves as you type. Use **Add note** for observations, quotations, or questions.
 4. Use the previous and next buttons to move one section at a time. Tap the chapter or page number to jump directly to another section.
 
-The first launch includes *The Secret Garden* with a sample chapter summary and note. You can add, edit, and remove notes and give individual chapters or pages their own titles.
+The shelf opens when you start Booklog. Tap a spine to open a book or **Continue** to return to your last book. Each percentage shows the current chapter or page divided by the total. The first launch includes *The Secret Garden* with sample summaries and a note.
+
+### Review a book
+
+Open **Summary** to write a summary of the whole book. Below it, Booklog lists your chapter and page summaries in order. Each group of pages appears once. Open **Notes** to see notes across the book. You can edit or delete a note on its original chapter or page.
+
+### Keep a journal
+
+Open **Journal** on the shelf to see all entries or write a personal entry. Open **Journal** inside a book to write about your reading. Booklog records the book and current chapter or page when you save the entry. Editing the entry preserves its original date and reading position.
 
 ### Write one summary for several pages
 

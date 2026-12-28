@@ -26,6 +26,7 @@ function createInitialState() {
         id: "the-secret-garden",
         title: "The Secret Garden",
         author: "Frances Hodgson Burnett",
+        summary: "Mary Lennox discovers a locked garden on her uncle's estate. With help from Dickon and her cousin Colin, she brings it back to life. The children grow stronger together, and Colin surprises his father by walking unaided.",
         settings: { chapterCount: 27 },
         positions: { chapter: 1, page: 1 },
         sections: {
@@ -67,6 +68,7 @@ function createBook(state, { title, author }, id = createId()) {
     ...state,
     books: [...state.books, book],
     activeBookId: book.id,
+    lastBookId: book.id,
   };
 }
 
@@ -116,7 +118,58 @@ function updateBook(state, bookId, transform) {
 }
 
 function openBook(state, bookId) {
-  return { ...state, activeBookId: bookId };
+  return {
+    ...state,
+    activeBookId: bookId,
+    lastBookId: bookId ?? state.activeBookId ?? state.lastBookId,
+  };
+}
+
+function updateBookSummary(state, bookId, summary, now = Date.now()) {
+  return updateBook(state, bookId, (book) =>
+    withSummaryText({ summary: "", ...book }, summary, now));
+}
+
+function readingLog(book) {
+  const rows = [];
+  for (const mode of ["chapter", "page"]) {
+    for (const [key, section] of Object.entries(book.sections[mode])) {
+      const index = Number(key);
+      const grouped = mode === "page" && findPageRange(book, index);
+      if (section.notes.length || (!grouped && section.summary.trim())) {
+        rows.push({ ...section, mode, index, summary: grouped ? "" : section.summary });
+      }
+    }
+  }
+  for (const range of book.pageRanges ?? []) {
+    if (range.summary.trim()) {
+      rows.push({ ...range, mode: "page", index: range.start, notes: [] });
+    }
+  }
+  return rows.sort((a, b) => a.mode === b.mode ? a.index - b.index : a.mode === "chapter" ? -1 : 1);
+}
+
+function saveEntry(state, { id, body, bookId }, now = Date.now()) {
+  const entries = state.journal ?? [];
+  const text = body.trim();
+  if (!text) return state;
+  if (id) {
+    return {
+      ...state,
+      journal: entries.map((entry) => entry.id === id ? { ...entry, body: text } : entry),
+    };
+  }
+  const book = state.books.find((item) => item.id === bookId);
+  const entry = { id: createId(), body: text, createdAt: now };
+  if (book) {
+    const { mode, index } = currentSection(book, state.defaults);
+    Object.assign(entry, { bookId, mode, index });
+  }
+  return { ...state, journal: [entry, ...entries] };
+}
+
+function deleteEntry(state, id) {
+  return { ...state, journal: (state.journal ?? []).filter((entry) => entry.id !== id) };
 }
 
 function updateAppSettings(state, settings) {
@@ -242,6 +295,10 @@ module.exports = {
   currentSection,
   readSection,
   openBook,
+  updateBookSummary,
+  readingLog,
+  saveEntry,
+  deleteEntry,
   updateAppSettings,
   updateBookSettings,
   navigateTo,
